@@ -6,7 +6,7 @@
  * owns, since only workspace owners create projects.
  */
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon, CommandIcon, CornerDownLeftIcon } from 'lucide-react';
@@ -104,12 +104,16 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
   const { restrictionType, projectCount, quotaLimit } = useProjectCreateRestriction();
   const [serverLimit, setServerLimit] = useState<LimitCopy | null>(null);
   // A successful create refetches the count; don't flash the limit while closing.
-  const createdRef = useRef(false);
+  const [created, setCreated] = useState(false);
+  // Reset during render, not in an effect, so a reopen shows the limit on its first paint.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setCreated(false);
+  }
 
   useEffect(() => {
-    if (open) {
-      createdRef.current = false;
-    } else {
+    if (!open) {
       setProjectName('');
       setSelectedTools(new Set());
       setServerLimit(null);
@@ -118,7 +122,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
 
   const limitCopy =
     serverLimit ??
-    (restrictionType && !createdRef.current ?
+    (restrictionType && !created ?
       getRestrictionCopy({ restrictionType, projectCount, quotaLimit })
     : null);
 
@@ -149,7 +153,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
         },
       })) as { id: string };
 
-      createdRef.current = true;
+      setCreated(true);
       clientLogger.info('client.project.created');
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       // The Free cap counts server-side now, so the count has to refetch or the
