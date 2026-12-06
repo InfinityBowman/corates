@@ -6,27 +6,58 @@
  * owns, since only workspace owners create projects.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon, CommandIcon, CornerDownLeftIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { showToast } from '@/lib/toast';
 import { useOwnedWorkspace } from '@/hooks/useWorkspaces';
 import { queryKeys } from '@/lib/queryKeys';
 import { handleError, isErrorCode, getDomainError } from '@/lib/error-utils';
 import { AUTH_ERRORS } from '@corates/shared';
 import type { ChecklistType } from '@corates/shared/sync';
-import { isUnlimitedQuota } from '@corates/shared/plans';
 import { createProject } from '@/server/functions/org-projects.functions';
 import { clientLogger } from '@/lib/clientLogger';
 import { cn } from '@/lib/utils';
+import { useProjectCreateRestriction } from '@/components/dashboard/NewProjectButton';
+import { getRestrictionCopy } from '@/components/dashboard/ContactPrompt';
 
 interface CreateProjectModalProps {
   open: boolean;
   onOpenChange: (_open: boolean) => void;
+}
+
+interface LimitCopy {
+  title: string;
+  message: string;
+}
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+// The server's answer when it refuses a new project, as copy the person can act on
+function limitCopyFromError(details: Record<string, unknown> | undefined): LimitCopy | null {
+  const used = Number(details?.used);
+  const limit = Number(details?.limit);
+  switch (details?.reason) {
+    case 'free_project_cap':
+      return {
+        title: 'Free plan limit reached',
+        message: `Free includes ${plural(limit, 'project')} across all the workspaces you own, and you have used it. Upgrade your workspace to create more.`,
+      };
+    case 'quota_exceeded':
+      return {
+        title: 'Project limit reached',
+        message: `Your plan includes ${plural(limit, 'project')} in this workspace, and it already has ${used}. Upgrade your plan to create more.`,
+      };
+    case 'missing_entitlement':
+      return getRestrictionCopy({ restrictionType: 'entitlement', projectCount: 0 });
+    default:
+      return null;
+  }
 }
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -68,12 +99,28 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
   // Always the user's own workspace, wherever they open this from.
   const { workspace: resolvedOrg } = useOwnedWorkspace();
 
+  // Every entry point (dashboard, sidebar) lands here, so the limit is checked here
+  // rather than trusting each caller to gate its button.
+  const { restrictionType, projectCount, quotaLimit } = useProjectCreateRestriction();
+  const [serverLimit, setServerLimit] = useState<LimitCopy | null>(null);
+  // A successful create refetches the count; don't flash the limit while closing.
+  const createdRef = useRef(false);
+
   useEffect(() => {
-    if (!open) {
+    if (open) {
+      createdRef.current = false;
+    } else {
       setProjectName('');
       setSelectedTools(new Set());
+      setServerLimit(null);
     }
   }, [open]);
+
+  const limitCopy =
+    serverLimit ??
+    (restrictionType && !createdRef.current ?
+      getRestrictionCopy({ restrictionType, projectCount, quotaLimit })
+    : null);
 
   const canSubmit = projectName.trim().length > 0 && !isSubmitting && !!resolvedOrg;
 
@@ -102,6 +149,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
         },
       })) as { id: string };
 
+      createdRef.current = true;
       clientLogger.info('client.project.created');
       queryClient.invalidateQueries({ queryKey: queryKeys.projects.all });
       // The Free cap counts server-side now, so the count has to refetch or the
@@ -112,28 +160,12 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
       navigate({ to: '/projects/$projectId', params: { projectId: newProject.id } });
     } catch (error: unknown) {
       const domainError = getDomainError(error);
-      const details = domainError?.details as Record<string, unknown> | undefined;
-      if (domainError && isErrorCode(domainError, AUTH_ERRORS.FORBIDDEN.code)) {
-        if (details?.reason === 'missing_entitlement') {
-          showToast.error(
-            'Not included in your plan',
-            `Creating this project needs the '${details.entitlement}' entitlement. Upgrade your plan to continue.`,
-          );
-        } else if (details?.reason === 'free_project_cap') {
-          const { limit } = details as Record<string, number>;
-          showToast.error(
-            'Free plan limit reached',
-            `Free includes ${limit} project across all the workspaces you own. Upgrade this workspace to add more.`,
-          );
-        } else if (details?.reason === 'quota_exceeded') {
-          const { quotaKey, used, limit, requested } = details as Record<string, number>;
-          showToast.error(
-            'Plan limit reached',
-            `${quotaKey}: you are using ${used} of ${isUnlimitedQuota(limit) ? 'unlimited' : limit}, and this needs ${requested} more. Upgrade your plan to continue.`,
-          );
-        } else {
-          await handleError(error, { toastTitle: 'Could not create the project' });
-        }
+      const copy =
+        domainError && isErrorCode(domainError, AUTH_ERRORS.FORBIDDEN.code) ?
+          limitCopyFromError(domainError.details as Record<string, unknown> | undefined)
+        : null;
+      if (copy) {
+        setServerLimit(copy);
       } else {
         await handleError(error, { toastTitle: 'Could not create the project' });
       }
@@ -160,7 +192,24 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
           <DialogTitle className='text-[15px] font-semibold'>New project</DialogTitle>
         </div>
 
-        <form onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
+        {limitCopy && (
+          <div data-testid='create-project-limit'>
+            <div className='flex flex-col gap-1 px-4 pt-4 pb-5'>
+              <p className='text-sm font-medium'>{limitCopy.title}</p>
+              <p className='text-muted-foreground text-sm'>{limitCopy.message}</p>
+            </div>
+            <div className='bg-muted/50 flex items-center justify-end gap-1.5 border-t px-4 py-2.5'>
+              <Button type='button' variant='outline' size='sm' onClick={() => onOpenChange(false)}>
+                Close
+              </Button>
+              <Button size='sm' asChild>
+                <a href='/pricing'>View plans</a>
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} hidden={!!limitCopy}>
           <div className='flex flex-col gap-1.5 px-4 pt-4 pb-5'>
             <label htmlFor='project-name' className='text-sm font-medium'>
               Project name

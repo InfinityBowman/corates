@@ -62,11 +62,13 @@ export async function createOrgProject(
     return result?.count || 0;
   };
 
+  // The Free cap goes first: a Free owner with one project also fails the per-workspace
+  // quota, and free_project_cap is the reason the client explains in plain words.
+  const freeCap = await checkFreeProjectCap(db, membership.context.userId, orgId);
+  if (!freeCap.allowed) throw new DomainErrorException(freeCap.error);
+
   const quota = await requireQuota(db, orgId, 'projects.max', getProjectCount, 1);
   if (!quota.ok) throw quota.error;
-
-  const freeCap = await checkFreeProjectCap(db, membership.context.userId, orgId, quota.orgBilling);
-  if (!freeCap.allowed) throw new DomainErrorException(freeCap.error);
 
   try {
     const { project } = await createProject(

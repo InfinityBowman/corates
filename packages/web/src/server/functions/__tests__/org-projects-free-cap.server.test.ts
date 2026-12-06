@@ -53,6 +53,24 @@ describe('free project cap', () => {
     }
   });
 
+  it('reports the free cap, not the workspace quota, when the one project is in the same org', async () => {
+    const { owner, org } = await buildProject();
+
+    try {
+      await createOrgProject(sessionFor(owner), createDb(env.DB), org.id, {
+        name: 'Second free project',
+      });
+      expect.fail('expected the free project cap to reject');
+    } catch (err) {
+      expect(err).toBeInstanceOf(DomainErrorException);
+      expect((err as DomainErrorException).details).toMatchObject({
+        reason: 'free_project_cap',
+        used: 1,
+        limit: 1,
+      });
+    }
+  });
+
   it('rejects non-owner members, so the cap always attributes to an owner', async () => {
     const { org } = await buildOrg();
     const { user: member } = await buildOrgMember({ orgId: org.id, role: 'member' });
