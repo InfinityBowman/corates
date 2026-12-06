@@ -79,8 +79,6 @@ Push through multi-pass work, migrations and large refactors without check-in qu
 
 ## Build Commands
 
-NEVER START ANY DEV SERVERS
-
 ```bash
 # Development
 pnpm --filter web build # Build frontend
