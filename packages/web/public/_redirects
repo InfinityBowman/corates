@@ -15,6 +15,8 @@
 # request them, so the 307 there has no SEO impact.
 #
 # When adding a new public route, add the trailing-slash entry here too.
+#
+# /resources/robins is an alias people type for /resources/robins-i.
 
 /about/                /about                 301
 /checklist/            /checklist             301
@@ -27,6 +29,8 @@
 /resources/rob1-vs-rob2/       /resources/rob1-vs-rob2        301
 /resources/rob2/               /resources/rob2                301
 /resources/rob2-vs-robins-i/   /resources/rob2-vs-robins-i    301
+/resources/robins              /resources/robins-i            301
+/resources/robins/             /resources/robins-i            301
 /resources/robins-i/           /resources/robins-i            301
 /resources/robins-i-v1-vs-v2/  /resources/robins-i-v1-vs-v2   301
 /security/             /security              301
