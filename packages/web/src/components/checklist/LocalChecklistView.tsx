@@ -21,6 +21,7 @@ import { useChecklistViewModel } from '@/primitives/useProject/useChecklistViewM
 import { useChecklistScore, SyncedProjectContext } from '@/project/project-data';
 import { useLocalAppraisalCompletion } from '@/hooks/useLocalAppraisalCompletion';
 import { db } from '@/primitives/db';
+import { AnsweredCount } from '@/components/checklist/AnsweredCount';
 import { ScoreTag } from '@/components/checklist/ScoreTag';
 import { ChecklistResourcesButton } from '@/components/checklist/ChecklistResourcesButton';
 import { clientLogger } from '@/lib/clientLogger';
@@ -144,6 +145,9 @@ function LocalChecklistEditor({ checklistId }: { checklistId: string }) {
       <div className='bg-border h-4 w-px' />
       <Badge variant='secondary'>Local Only</Badge>
       <ScoreTag currentScore={currentScore} checklistType={checklistType || undefined} />
+      {checklistType === 'AMSTAR2' && (
+        <AnsweredCount projectId={LOCAL_PROJECT_ID} checklistId={checklistId} />
+      )}
       <ChecklistResourcesButton checklistType={checklistType} />
     </>
   );

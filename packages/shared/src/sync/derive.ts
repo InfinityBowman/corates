@@ -273,15 +273,32 @@ export function scoreChecklistRows(type: ChecklistType, flat: AnswerRowMap): str
     checklist[qKey] = { answers, critical: critical ?? false };
   }
 
-  const hasAllAnswers = AMSTAR2_DATA_KEYS.every(qKey => {
-    const question = checklist[qKey] as { answers: boolean[][] } | undefined;
-    if (!question?.answers?.length) return false;
-    const lastCol = question.answers[question.answers.length - 1];
-    return Array.isArray(lastCol) && lastCol.some(v => v === true);
-  });
-
-  if (!hasAllAnswers) return 'Incomplete';
+  if (amstar2ProgressFromRows(flat).firstUnanswered) return 'Incomplete';
   return scoreAMSTAR2Checklist(checklist as unknown as AMSTAR2Checklist);
+}
+
+export interface Amstar2Progress {
+  answered: number;
+  total: number;
+  /** Data key (`q9b`) of the first part with no final answer; null when complete. */
+  firstUnanswered: string | null;
+}
+
+/**
+ * How many AMSTAR 2 answers are in. Counts parts, not questions: 9 and 11 each
+ * need an RCT and an NRSI answer, so a complete appraisal has 18.
+ */
+export function amstar2ProgressFromRows(flat: AnswerRowMap): Amstar2Progress {
+  const unanswered = AMSTAR2_DATA_KEYS.filter(qKey => {
+    const answers = flat[`${qKey}.answers`] as boolean[][] | undefined;
+    const finalColumn = answers?.[answers.length - 1];
+    return !Array.isArray(finalColumn) || !finalColumn.includes(true);
+  });
+  return {
+    answered: AMSTAR2_DATA_KEYS.length - unanswered.length,
+    total: AMSTAR2_DATA_KEYS.length,
+    firstUnanswered: unanswered[0] ?? null,
+  };
 }
 
 export interface FinalizedDerivation {

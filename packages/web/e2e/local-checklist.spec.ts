@@ -69,6 +69,30 @@ test.describe('Local-practice checklists', () => {
     }).toPass({ timeout: 10_000 });
   });
 
+  test('AMSTAR2: answered count leads to the missing part, then the rating', async ({ page }) => {
+    await createLocalChecklist(page, 'AMSTAR2', 'Local Rating Test');
+    await expect(page.getByRole('button', { name: '0/18 answered' })).toBeVisible();
+
+    const parts = page.locator('[data-answer-key]');
+    await expect(parts).toHaveCount(18);
+    for (const key of await parts.evaluateAll(els => els.map(el => el.dataset.answerKey))) {
+      if (key !== 'q9b') await page.locator(`[data-answer-key="${key}"] input`).first().click();
+    }
+
+    const missing = page.locator('[data-answer-key="q9b"]');
+    await expect(missing).not.toBeInViewport();
+    await page.getByRole('button', { name: '17/18 answered' }).click();
+    await expect(missing).toBeInViewport();
+    await expect(missing.locator('input').first()).toBeFocused();
+
+    await missing.locator('input').first().click();
+    await expect(page.getByText('Rating: High')).toBeVisible();
+    await expect(page.getByText(/\/18 answered/)).toBeHidden();
+
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByText('High', { exact: true })).toBeVisible();
+  });
+
   test('ROB2: preliminary fields persist across reload', async ({ page }) => {
     await createLocalChecklist(page, 'ROB2', 'Local ROB2 Test');
 
