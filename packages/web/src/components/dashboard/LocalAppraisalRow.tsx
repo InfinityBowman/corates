@@ -21,7 +21,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { getChecklistMetadata } from '@/checklist-registry';
+import { ScoreTag } from '@/components/checklist/ScoreTag';
 import { LOCAL_PROJECT_ID } from '@/project/localProject';
+import { useChecklistScore } from '@/project/project-data';
 import { useExportDialogStore } from '@/stores/exportDialogStore';
 import { rowClass } from './DashboardSection';
 import { formatRelativeTime } from './utils';
@@ -51,6 +53,8 @@ export function LocalAppraisalRow({
 }: LocalAppraisalRowProps) {
   const openExportDialog = useExportDialogStore(s => s.open);
   const metadata = getChecklistMetadata(checklist.type || '') as { name?: string } | undefined;
+  // Local convention: study id === checklist id.
+  const score = useChecklistScore(LOCAL_PROJECT_ID, checklist.id, checklist.type ?? null);
   const typeLabel = metadata?.name || checklist.type || 'Checklist';
 
   function handleRowClick(e: React.MouseEvent) {
@@ -70,6 +74,7 @@ export function LocalAppraisalRow({
           onCommit={onRename}
         />
       </div>
+      <ScoreTag currentScore={score} checklistType={checklist.type} showRatingOnly />
       <span className='bg-secondary text-muted-foreground shrink-0 rounded px-1.5 py-0.5 text-xs font-medium'>
         {typeLabel}
       </span>

@@ -69,6 +69,7 @@ export {
 export { migrationPath } from '@cf-sync/protocol/internal';
 export type { MigrationTx } from '@cf-sync/protocol';
 export {
+  amstar2ProgressFromRows,
   deriveFinalized,
   rob2JudgementsFromRows,
   robinsIJudgementsFromRows,
@@ -77,6 +78,7 @@ export {
   scoreChecklistRows,
   serializeAnswerRows,
   textFieldKey,
+  type Amstar2Progress,
   type AnswerRowMap,
   type DomainJudgements,
   type FinalizedDerivation,

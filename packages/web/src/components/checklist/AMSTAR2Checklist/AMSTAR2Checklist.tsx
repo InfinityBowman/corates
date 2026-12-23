@@ -94,6 +94,8 @@ function ColumnsGrid({
         return (
           <div
             key={colIdx}
+            // Scroll target for the header's answered count.
+            data-answer-key={isLastCol ? question.text : undefined}
             className={
               isLastCol ?
                 `${width ?? 'w-32'} flex min-w-0 flex-col`
